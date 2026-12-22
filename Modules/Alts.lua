@@ -16,6 +16,16 @@ local function FormatProfessions(profs)
     return table.concat(parts, ", ")
 end
 
+local function GetAltMoney(alt)
+    if alt.isCurrent and GetMoney and ns.playerState and ns.playerState.inWorld and not ns.playerState.isLoggingOut then
+        local live = GetMoney()
+        if type(live) == "number" and (live > 0 or ns.playerState.moneyConfirmed) then
+            return live
+        end
+    end
+    return (alt.data and alt.data.money) or 0
+end
+
 local function AddAltEntryToTooltip(tooltip, alt, maxLevel)
     local d = alt.data
     local hex = ns.GetClassColorHex(d.classFile)
@@ -29,7 +39,7 @@ local function AddAltEntryToTooltip(tooltip, alt, maxLevel)
         nameStr,
         ns.ColorText("Lv " .. tostring(d.level or 0), "E0E0E0"),
         ns.ColorText(zoneText, "A8B8C8"))
-    local rightHeader = ns.FormatMoney(d.money or 0)
+    local rightHeader = ns.FormatMoney(GetAltMoney(alt))
     tooltip:AddDoubleLine(leftHeader, rightHeader, 1, 1, 1, 1, 1, 1)
 
     local detailParts = {}
@@ -69,6 +79,9 @@ ns:RegisterModule({
         "PLAYER_MONEY",
         "BAG_UPDATE_DELAYED",
         "PLAYER_XP_UPDATE",
+        "UPDATE_EXHAUSTION",
+        "PLAYER_LEVEL_UP",
+        "HEARTHSTONE_BOUND",
         "SKILL_LINES_CHANGED",
         "ZONE_CHANGED_NEW_AREA",
         "ZONE_CHANGED",
@@ -84,6 +97,9 @@ ns:RegisterModule({
     end,
 
     OnTooltip = function(_, tooltip)
+        if ns.SyncCurrentMoney then
+            ns:SyncCurrentMoney("ALTS_TOOLTIP")
+        end
         local realmOnly = (ns.db == nil) or (ns.db.showAltRealmOnly ~= false)
         local currentRealm = ns:GetCurrentRealm()
         local alts = ns:GetAltSnapshots(realmOnly)
@@ -112,7 +128,7 @@ ns:RegisterModule({
                 tooltip:AddLine(" ")
             end
 
-            totalGold = totalGold + (alt.data.money or 0)
+            totalGold = totalGold + GetAltMoney(alt)
             AddAltEntryToTooltip(tooltip, alt, maxLevel)
         end
 

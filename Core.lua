@@ -463,6 +463,7 @@ end
 ns.session = {
     startTime = GetTime and GetTime() or 0,
     startMoney = 0,
+    moneyBaselineReady = false,
     sessionXP = 0,
     sessionHKs = 0,
     sessionHonor = 0,
@@ -472,13 +473,24 @@ ns.session = {
     initialized = false,
 }
 
+ns.playerState = {
+    inWorld = false,
+    isLoggingOut = false,
+    moneyConfirmed = false,
+    lastRealm = nil,
+    lastChar = nil,
+    enterGen = 0,
+}
+
 function ns:InitSession()
     if ns.session.initialized then
         return
     end
     ns.session.initialized = true
     ns.session.startTime = GetTime and GetTime() or 0
-    ns.session.startMoney = GetMoney and GetMoney() or 0
+    local currentMoney = GetMoney and GetMoney() or 0
+    ns.session.startMoney = currentMoney
+    ns.session.moneyBaselineReady = (currentMoney > 0)
     ns.session.sessionXP = 0
     ns.session.sessionHKs = 0
     ns.session.sessionHonor = 0
@@ -486,7 +498,9 @@ end
 
 function ns:ResetSession()
     ns.session.startTime = GetTime and GetTime() or 0
-    ns.session.startMoney = GetMoney and GetMoney() or 0
+    local currentMoney = GetMoney and GetMoney() or 0
+    ns.session.startMoney = currentMoney
+    ns.session.moneyBaselineReady = true
     ns.session.sessionXP = 0
     ns.session.sessionHKs = 0
     ns.session.sessionHonor = 0
@@ -675,22 +689,59 @@ end
 -- Centralized Alt Snapshot Collector
 --------------------------------------------------------------------------------
 
+local function IsValidEntityName(val)
+    if type(val) ~= "string" then
+        return false
+    end
+    local trimmed = val:match("^%s*(.-)%s*$")
+    if trimmed == "" or trimmed == "Unknown" then
+        return false
+    end
+    if UNKNOWNOBJECT and trimmed == UNKNOWNOBJECT then
+        return false
+    end
+    if UNKNOWNBEING and trimmed == UNKNOWNBEING then
+        return false
+    end
+    return true
+end
+
 function ns:GetCurrentRealm()
-    return (GetRealmName and GetRealmName()) or "Unknown"
+    local realm = GetRealmName and GetRealmName()
+    if IsValidEntityName(realm) then
+        realm = realm:match("^%s*(.-)%s*$")
+        ns.playerState.lastRealm = realm
+        return realm
+    end
+    if GetNormalizedRealmName then
+        local norm = GetNormalizedRealmName()
+        if IsValidEntityName(norm) then
+            norm = norm:match("^%s*(.-)%s*$")
+            ns.playerState.lastRealm = norm
+            return norm
+        end
+    end
+    return ns.playerState.lastRealm or "Unknown"
 end
 
 function ns:GetCurrentChar()
-    return (UnitName and UnitName("player")) or "Unknown"
+    local charName = UnitName and UnitName("player")
+    if IsValidEntityName(charName) then
+        charName = charName:match("^%s*(.-)%s*$")
+        ns.playerState.lastChar = charName
+        return charName
+    end
+    return ns.playerState.lastChar or "Unknown"
 end
 
-function ns:CaptureAltSnapshot(event)
+local function EnsureCurrentAltEntry()
     if not ns.db then
-        return
+        return nil
     end
     local realm = ns:GetCurrentRealm()
     local charName = ns:GetCurrentChar()
-    if not realm or not charName or charName == "Unknown" or charName == UNKNOWNOBJECT then
-        return
+    if not IsValidEntityName(realm) or not IsValidEntityName(charName) then
+        return nil
     end
 
     if type(ns.db.alts) ~= "table" then
@@ -704,6 +755,77 @@ function ns:CaptureAltSnapshot(event)
     if type(entry) ~= "table" then
         entry = {}
         ns.db.alts[realm][charName] = entry
+    end
+    return entry
+end
+
+function ns:SyncCurrentMoney(event)
+    if not ns.db or not GetMoney then
+        return
+    end
+    if ns.playerState.isLoggingOut or event == "PLAYER_LOGOUT" or event == "PLAYER_LEAVING_WORLD" then
+        return
+    end
+    if not ns.playerState.inWorld and event ~= "PLAYER_LOGIN" and event ~= "PLAYER_MONEY" then
+        return
+    end
+
+    local entry = EnsureCurrentAltEntry()
+    if not entry then
+        return
+    end
+
+    local money = GetMoney()
+    if type(money) ~= "number" or money < 0 then
+        return
+    end
+
+    local isAuthoritativeZero = (event == "PLAYER_MONEY" and ns.playerState.inWorld)
+    if money > 0 then
+        ns.playerState.moneyConfirmed = true
+        entry.money = money
+    elseif isAuthoritativeZero then
+        ns.playerState.moneyConfirmed = true
+        entry.money = 0
+    elseif entry.money == nil then
+        entry.money = 0
+    end
+end
+
+function ns:TouchCurrentAltLastSeen()
+    if not ns.db or type(ns.db.alts) ~= "table" then
+        return
+    end
+    local realm = ns.playerState.lastRealm
+    local charName = ns.playerState.lastChar
+    if not IsValidEntityName(realm) or not IsValidEntityName(charName) then
+        return
+    end
+    local realmTable = ns.db.alts[realm]
+    if type(realmTable) ~= "table" then
+        return
+    end
+    local entry = realmTable[charName]
+    if type(entry) ~= "table" then
+        return
+    end
+    entry.lastSeen = time and time() or entry.lastSeen or 0
+end
+
+function ns:CaptureAltSnapshot(event)
+    if not ns.db then
+        return
+    end
+    if ns.playerState.isLoggingOut or event == "PLAYER_LOGOUT" or event == "PLAYER_LEAVING_WORLD" then
+        return
+    end
+    if not ns.playerState.inWorld and event ~= "PLAYER_LOGIN" and event ~= "PLAYER_MONEY" then
+        return
+    end
+
+    local entry = EnsureCurrentAltEntry()
+    if not entry then
+        return
     end
 
     local _, classFile = UnitClass("player")
@@ -719,16 +841,13 @@ function ns:CaptureAltSnapshot(event)
     local zone = (GetRealZoneText and GetRealZoneText()) or (GetZoneText and GetZoneText()) or ""
     if zone ~= "" then
         entry.zone = zone
+        entry.subzone = (GetSubZoneText and GetSubZoneText()) or ""
     elseif not entry.zone then
         entry.zone = ""
+        entry.subzone = entry.subzone or ""
     end
 
-    local subzone = (GetSubZoneText and GetSubZoneText()) or ""
-    entry.subzone = subzone
-
-    if GetMoney then
-        entry.money = GetMoney() or 0
-    end
+    ns:SyncCurrentMoney(event)
 
     local bagFree, bagTotal = API.GetBagCounts()
     if bagTotal > 0 or entry.bagTotal == nil then
@@ -737,12 +856,26 @@ function ns:CaptureAltSnapshot(event)
     end
 
     if UnitXP and UnitXPMax then
-        entry.xp = UnitXP("player") or 0
-        entry.xpMax = UnitXPMax("player") or 0
+        local xp = UnitXP("player") or 0
+        local xpMax = UnitXPMax("player") or 0
+        if xpMax > 0 then
+            entry.xp = xp
+            entry.xpMax = xpMax
+        elseif entry.xp == nil then
+            entry.xp = 0
+            entry.xpMax = 0
+        end
     end
 
     if GetXPExhaustion then
-        entry.restedXP = GetXPExhaustion() or 0
+        local rested = GetXPExhaustion()
+        if rested ~= nil then
+            entry.restedXP = rested
+        elseif ns.playerState.inWorld and ((entry.xpMax and entry.xpMax > 0) or event == "UPDATE_EXHAUSTION" or event == "PLAYER_XP_UPDATE") then
+            entry.restedXP = 0
+        elseif entry.restedXP == nil then
+            entry.restedXP = 0
+        end
     else
         entry.restedXP = entry.restedXP or 0
     end
@@ -832,10 +965,10 @@ local ALT_SNAPSHOT_EVENTS = {
     PLAYER_MONEY = true,
     BAG_UPDATE_DELAYED = true,
     PLAYER_XP_UPDATE = true,
+    UPDATE_EXHAUSTION = true,
     SKILL_LINES_CHANGED = true,
     ZONE_CHANGED_NEW_AREA = true,
     ZONE_CHANGED = true,
-    PLAYER_LOGOUT = true,
     PLAYER_LEVEL_UP = true,
     HEARTHSTONE_BOUND = true,
 }
@@ -844,9 +977,11 @@ local CORE_EVENTS = {
     "ADDON_LOADED",
     "PLAYER_LOGIN",
     "PLAYER_ENTERING_WORLD",
+    "PLAYER_LEAVING_WORLD",
     "PLAYER_MONEY",
     "BAG_UPDATE_DELAYED",
     "PLAYER_XP_UPDATE",
+    "UPDATE_EXHAUSTION",
     "SKILL_LINES_CHANGED",
     "ZONE_CHANGED_NEW_AREA",
     "ZONE_CHANGED",
@@ -870,6 +1005,25 @@ driverFrame:SetScript("OnEvent", function(_, event, ...)
 
         WoWInfoBarDB = DeepMergeDefaults(WoWInfoBarDB, ns.DEFAULTS)
         ns.db = WoWInfoBarDB
+        if type(ns.db.alts) == "table" then
+            ns.db.alts[""] = nil
+            ns.db.alts["Unknown"] = nil
+            for realm, chars in pairs(ns.db.alts) do
+                if type(chars) == "table" then
+                    chars[""] = nil
+                    chars["Unknown"] = nil
+                    if UNKNOWNOBJECT then
+                        chars[UNKNOWNOBJECT] = nil
+                    end
+                    if UNKNOWNBEING then
+                        chars[UNKNOWNBEING] = nil
+                    end
+                    if next(chars) == nil then
+                        ns.db.alts[realm] = nil
+                    end
+                end
+            end
+        end
 
         for _, id in ipairs(ns.moduleOrder) do
             local mod = ns.modules[id]
@@ -897,13 +1051,43 @@ driverFrame:SetScript("OnEvent", function(_, event, ...)
         return
     end
 
-    if event == "PLAYER_LOGIN" then
+    if event == "PLAYER_LEAVING_WORLD" then
+        ns.playerState.inWorld = false
+        return
+    elseif event == "PLAYER_LOGOUT" then
+        -- Do NOT query live player APIs (GetMoney, UnitXP, etc.) during logout:
+        -- Classic teardown returns 0/nil and would overwrite saved alt balances.
+        ns.playerState.inWorld = false
+        ns.playerState.isLoggingOut = true
+        ns:TouchCurrentAltLastSeen()
+        return
+    elseif event == "PLAYER_LOGIN" then
+        ns.playerState.isLoggingOut = false
         ns:InitSession()
         ns:CaptureAltSnapshot(event)
         if ns.Bar and ns.Bar.ApplySettings then
             ns.Bar:ApplySettings()
         end
         ns:RefreshAllModules()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        ns.playerState.inWorld = true
+        ns.playerState.isLoggingOut = false
+        ns:InitSession()
+        if not ns.session.moneyBaselineReady then
+            local currentMoney = GetMoney and GetMoney() or 0
+            if currentMoney > 0 then
+                ns.session.startMoney = currentMoney
+            end
+            ns.session.moneyBaselineReady = true
+        end
+    elseif event == "PLAYER_MONEY" then
+        if not ns.playerState.inWorld and not ns.session.moneyBaselineReady then
+            local currentMoney = GetMoney and GetMoney() or 0
+            if currentMoney > 0 then
+                ns.session.startMoney = currentMoney
+            end
+        end
+        ns.session.moneyBaselineReady = true
     elseif event == "TIME_PLAYED_MSG" then
         local totalPlayed, levelPlayed = ...
         ns.session.totalPlayed = totalPlayed
@@ -929,11 +1113,30 @@ driverFrame:SetScript("OnEvent", function(_, event, ...)
     end
 
     if event == "PLAYER_ENTERING_WORLD" then
-        ns:InitSession()
         if ns.Bar and ns.Bar.ApplyUIAdjustment then
             ns.Bar:ApplyUIAdjustment()
         end
         ns:RefreshAllModules()
+
+        -- Delayed post-login sync in case server money/inventory data settles after PLAYER_ENTERING_WORLD
+        if C_Timer and C_Timer.After then
+            ns.playerState.enterGen = (ns.playerState.enterGen or 0) + 1
+            local gen = ns.playerState.enterGen
+            local function DelayedWorldSync()
+                if ns.playerState.enterGen ~= gen or not ns.playerState.inWorld or ns.playerState.isLoggingOut then
+                    return
+                end
+                ns:CaptureAltSnapshot("DELAYED_WORLD_SYNC")
+                if ns.modules.gold and ns.modules.gold:IsEnabled() then
+                    ns.modules.gold:Refresh()
+                end
+                if ns.modules.alts and ns.modules.alts:IsEnabled() then
+                    ns.modules.alts:Refresh()
+                end
+            end
+            C_Timer.After(1, DelayedWorldSync)
+            C_Timer.After(3, DelayedWorldSync)
+        end
     end
 end)
 

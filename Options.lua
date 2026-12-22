@@ -430,7 +430,11 @@ local function PrintHelp()
 end
 
 local function PrintAltsSummary()
-    local alts = ns:GetAltSnapshots(ns.db and ns.db.showAltRealmOnly)
+    if ns.SyncCurrentMoney then
+        ns:SyncCurrentMoney("SLASH_ALTS")
+    end
+    local realmOnly = (ns.db == nil) or (ns.db.showAltRealmOnly ~= false)
+    local alts = ns:GetAltSnapshots(realmOnly)
     if #alts == 0 then
         ns.Print("No tracked characters recorded yet.")
         return

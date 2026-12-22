@@ -26,6 +26,9 @@ ns:RegisterModule({
     end,
 
     OnUpdate = function()
+        if ns.SyncCurrentMoney then
+            ns:SyncCurrentMoney("GOLD_UPDATE")
+        end
         local current, net = GetSessionGoldStats()
         local text = ns.FormatMoney(current, false, true)
         if net ~= 0 then
@@ -35,6 +38,9 @@ ns:RegisterModule({
     end,
 
     OnTooltip = function(_, tooltip)
+        if ns.SyncCurrentMoney then
+            ns:SyncCurrentMoney("GOLD_TOOLTIP")
+        end
         local current, net, perHour, elapsed = GetSessionGoldStats()
 
         tooltip:AddLine("Gold & Economy", 1, 0.82, 0)
@@ -49,14 +55,19 @@ ns:RegisterModule({
         tooltip:AddDoubleLine("Session Time", ns.FormatDuration(elapsed), 0.8, 0.8, 0.8, 0.9, 0.9, 0.9)
 
         local currentRealm = ns:GetCurrentRealm()
+        local currentChar = ns:GetCurrentChar()
         local realmAlts = ns:GetAltSnapshots(true)
         local realmTotal = 0
+        local sawCurrentInRealm = false
 
         if #realmAlts > 0 then
             tooltip:AddLine(" ")
             tooltip:AddLine("Characters on " .. currentRealm, 0.65, 0.82, 1)
             for _, alt in ipairs(realmAlts) do
                 local money = alt.isCurrent and current or (alt.data.money or 0)
+                if alt.isCurrent then
+                    sawCurrentInRealm = true
+                end
                 realmTotal = realmTotal + money
                 local coloredName = ns.ColorText(alt.name, ns.GetClassColorHex(alt.data.classFile))
                 if alt.isCurrent then
@@ -64,28 +75,35 @@ ns:RegisterModule({
                 end
                 tooltip:AddDoubleLine(coloredName, ns.FormatMoney(money), 1, 1, 1, 1, 1, 1)
             end
+            if not sawCurrentInRealm then
+                realmTotal = realmTotal + current
+            end
         else
             realmTotal = current
         end
 
         local grandTotal = 0
         local realmCount = 0
+        local sawCurrentInGrand = false
         if ns.db and type(ns.db.alts) == "table" then
             for realm, chars in pairs(ns.db.alts) do
                 if type(chars) == "table" and next(chars) ~= nil then
                     realmCount = realmCount + 1
                     for charName, data in pairs(chars) do
-                        if realm == currentRealm and charName == ns:GetCurrentChar() then
-                            grandTotal = grandTotal + current
-                        else
-                            grandTotal = grandTotal + (data.money or 0)
+                        if type(data) == "table" then
+                            if realm == currentRealm and charName == currentChar then
+                                sawCurrentInGrand = true
+                                grandTotal = grandTotal + current
+                            else
+                                grandTotal = grandTotal + (data.money or 0)
+                            end
                         end
                     end
                 end
             end
         end
-        if grandTotal == 0 then
-            grandTotal = realmTotal
+        if not sawCurrentInGrand then
+            grandTotal = grandTotal + current
         end
 
         tooltip:AddLine(" ")
