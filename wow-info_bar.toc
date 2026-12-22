@@ -1,0 +1,24 @@
+## Interface: 120100, 120105, 120107, 16001, 11508, 11509
+## Title: WoW Info Bar
+## Notes: Modular top-of-screen information bar for WoW Classic Forever.
+## Author: GreenBrickSoftware
+## Version: 0.1.0
+## X-License: MIT
+## SavedVariables: WoWInfoBarDB
+
+Core.lua
+Bar.lua
+Options.lua
+
+Modules\Location.lua
+Modules\Bags.lua
+Modules\Durability.lua
+Modules\Gold.lua
+Modules\XP.lua
+Modules\Honor.lua
+Modules\Hearthstone.lua
+Modules\Ammo.lua
+Modules\Alts.lua
+Modules\Performance.lua
+Modules\Volume.lua
+Modules\Clock.lua
