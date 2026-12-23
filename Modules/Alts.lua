@@ -92,12 +92,15 @@ ns:RegisterModule({
     end,
 
     OnUpdate = function()
-        local realmAlts = ns:GetAltSnapshots(true)
-        return "Alts: " .. ns.ColorText(tostring(#realmAlts), "69CCF0")
+        local realmOnly = (ns.db == nil) or (ns.db.showAltRealmOnly ~= false)
+        local alts = ns:GetAltSnapshots(realmOnly)
+        return "Alts: " .. ns.ColorText(tostring(#alts), "69CCF0")
     end,
 
     OnTooltip = function(_, tooltip)
-        if ns.SyncCurrentMoney then
+        if ns.CaptureAltSnapshot then
+            ns:CaptureAltSnapshot("ALTS_TOOLTIP")
+        elseif ns.SyncCurrentMoney then
             ns:SyncCurrentMoney("ALTS_TOOLTIP")
         end
         local realmOnly = (ns.db == nil) or (ns.db.showAltRealmOnly ~= false)

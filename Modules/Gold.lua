@@ -38,7 +38,9 @@ ns:RegisterModule({
     end,
 
     OnTooltip = function(_, tooltip)
-        if ns.SyncCurrentMoney then
+        if ns.CaptureAltSnapshot then
+            ns:CaptureAltSnapshot("GOLD_TOOLTIP")
+        elseif ns.SyncCurrentMoney then
             ns:SyncCurrentMoney("GOLD_TOOLTIP")
         end
         local current, net, perHour, elapsed = GetSessionGoldStats()
@@ -104,6 +106,10 @@ ns:RegisterModule({
         end
         if not sawCurrentInGrand then
             grandTotal = grandTotal + current
+            local currentBucket = ns.db and type(ns.db.alts) == "table" and ns.db.alts[currentRealm]
+            if type(currentBucket) ~= "table" or next(currentBucket) == nil then
+                realmCount = realmCount + 1
+            end
         end
 
         tooltip:AddLine(" ")

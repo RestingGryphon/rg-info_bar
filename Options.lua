@@ -430,7 +430,9 @@ local function PrintHelp()
 end
 
 local function PrintAltsSummary()
-    if ns.SyncCurrentMoney then
+    if ns.CaptureAltSnapshot then
+        ns:CaptureAltSnapshot("SLASH_ALTS")
+    elseif ns.SyncCurrentMoney then
         ns:SyncCurrentMoney("SLASH_ALTS")
     end
     local realmOnly = (ns.db == nil) or (ns.db.showAltRealmOnly ~= false)

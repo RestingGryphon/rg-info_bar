@@ -478,6 +478,7 @@ ns.playerState = {
     isLoggingOut = false,
     moneyConfirmed = false,
     lastRealm = nil,
+    lastSavedRealm = nil,
     lastChar = nil,
     enterGen = 0,
 }
@@ -689,12 +690,23 @@ end
 -- Centralized Alt Snapshot Collector
 --------------------------------------------------------------------------------
 
-local function IsValidEntityName(val)
+local FALLBACK_REALM = "Default"
+local FALLBACK_REALM_KEYS = {
+    [""] = true,
+    ["Unknown"] = true,
+    ["Default"] = true,
+}
+
+local function TrimString(val)
     if type(val) ~= "string" then
-        return false
+        return nil
     end
-    local trimmed = val:match("^%s*(.-)%s*$")
-    if trimmed == "" or trimmed == "Unknown" then
+    return val:match("^%s*(.-)%s*$")
+end
+
+local function IsValidEntityName(val)
+    local trimmed = TrimString(val)
+    if not trimmed or trimmed == "" or trimmed == "Unknown" then
         return false
     end
     if UNKNOWNOBJECT and trimmed == UNKNOWNOBJECT then
@@ -706,32 +718,170 @@ local function IsValidEntityName(val)
     return true
 end
 
-function ns:GetCurrentRealm()
-    local realm = GetRealmName and GetRealmName()
-    if IsValidEntityName(realm) then
-        realm = realm:match("^%s*(.-)%s*$")
-        ns.playerState.lastRealm = realm
-        return realm
+local function IsRealRealmName(val)
+    if not IsValidEntityName(val) then
+        return false
     end
-    if GetNormalizedRealmName then
-        local norm = GetNormalizedRealmName()
-        if IsValidEntityName(norm) then
-            norm = norm:match("^%s*(.-)%s*$")
-            ns.playerState.lastRealm = norm
-            return norm
+    local trimmed = TrimString(val)
+    if trimmed == FALLBACK_REALM then
+        return false
+    end
+    return true
+end
+
+local function TryRealmCandidate(val)
+    if IsRealRealmName(val) then
+        return TrimString(val)
+    end
+    return nil
+end
+
+local function ResolveRealRealm()
+    -- 1. Primary API: GetRealmName()
+    if GetRealmName then
+        local ok, realm = pcall(GetRealmName)
+        if ok then
+            local valid = TryRealmCandidate(realm)
+            if valid then
+                return valid
+            end
         end
     end
-    return ns.playerState.lastRealm or "Unknown"
+
+    -- 2. Normalized realm API: GetNormalizedRealmName()
+    if GetNormalizedRealmName then
+        local ok, norm = pcall(GetNormalizedRealmName)
+        if ok then
+            local valid = TryRealmCandidate(norm)
+            if valid then
+                return valid
+            end
+        end
+    end
+
+    -- 3. UnitFullName("player") second return value
+    if UnitFullName then
+        local ok, _, fullRealm = pcall(UnitFullName, "player")
+        if ok then
+            local valid = TryRealmCandidate(fullRealm)
+            if valid then
+                return valid
+            end
+        end
+    end
+
+    -- 4. CVar fallback: realmName
+    if API and API.GetCVar then
+        local ok, cvarRealm = pcall(API.GetCVar, "realmName")
+        if ok then
+            local valid = TryRealmCandidate(cvarRealm)
+            if valid then
+                return valid
+            end
+        end
+    end
+
+    return nil
+end
+
+function ns:GetCurrentRealm()
+    local realRealm = ResolveRealRealm()
+    if realRealm then
+        ns.playerState.lastRealm = realRealm
+        return realRealm
+    end
+    if IsRealRealmName(ns.playerState.lastRealm) then
+        return ns.playerState.lastRealm
+    end
+    return FALLBACK_REALM
 end
 
 function ns:GetCurrentChar()
-    local charName = UnitName and UnitName("player")
-    if IsValidEntityName(charName) then
-        charName = charName:match("^%s*(.-)%s*$")
-        ns.playerState.lastChar = charName
-        return charName
+    if UnitName then
+        local ok, charName = pcall(UnitName, "player")
+        if ok and IsValidEntityName(charName) then
+            charName = TrimString(charName)
+            ns.playerState.lastChar = charName
+            return charName
+        end
     end
-    return ns.playerState.lastChar or "Unknown"
+    if UnitFullName then
+        local ok, charName = pcall(UnitFullName, "player")
+        if ok and IsValidEntityName(charName) then
+            charName = TrimString(charName)
+            ns.playerState.lastChar = charName
+            return charName
+        end
+    end
+    if IsValidEntityName(ns.playerState.lastChar) then
+        return ns.playerState.lastChar
+    end
+    return "Unknown"
+end
+
+local function MergeAltEntry(dst, src)
+    if type(dst) ~= "table" or type(src) ~= "table" then
+        return
+    end
+    for k, v in pairs(src) do
+        if dst[k] == nil then
+            dst[k] = v
+        elseif k == "money" and (dst.money or 0) == 0 and type(v) == "number" and v > 0 then
+            dst.money = v
+        elseif k == "professions" and type(dst.professions) == "table" and #dst.professions == 0 and type(v) == "table" and #v > 0 then
+            dst.professions = v
+        elseif k == "lastSeen" and type(v) == "number" and v > (dst.lastSeen or 0) then
+            dst.lastSeen = v
+        end
+    end
+end
+
+local function MigrateFallbackAltEntry(targetRealm, charName)
+    if not ns.db or type(ns.db.alts) ~= "table" then
+        return
+    end
+    local targetIsReal = IsRealRealmName(targetRealm)
+    local normTarget = targetIsReal and targetRealm:lower():gsub("[%s%-']", "") or nil
+
+    local sources = {}
+    for realmKey, chars in pairs(ns.db.alts) do
+        if realmKey ~= targetRealm and type(chars) == "table" and type(chars[charName]) == "table" then
+            if FALLBACK_REALM_KEYS[realmKey] then
+                if targetIsReal or realmKey ~= FALLBACK_REALM then
+                    sources[#sources + 1] = realmKey
+                end
+            elseif targetIsReal and ns.playerState.lastSavedRealm == realmKey and type(realmKey) == "string" then
+                local normKey = realmKey:lower():gsub("[%s%-']", "")
+                if normKey == normTarget then
+                    sources[#sources + 1] = realmKey
+                end
+            end
+        end
+    end
+
+    if #sources == 0 then
+        return
+    end
+
+    if type(ns.db.alts[targetRealm]) ~= "table" then
+        ns.db.alts[targetRealm] = {}
+    end
+    local dst = ns.db.alts[targetRealm][charName]
+    if type(dst) ~= "table" then
+        dst = {}
+        ns.db.alts[targetRealm][charName] = dst
+    end
+
+    for _, srcRealm in ipairs(sources) do
+        local srcTable = ns.db.alts[srcRealm]
+        if type(srcTable) == "table" and type(srcTable[charName]) == "table" then
+            MergeAltEntry(dst, srcTable[charName])
+            srcTable[charName] = nil
+            if next(srcTable) == nil then
+                ns.db.alts[srcRealm] = nil
+            end
+        end
+    end
 end
 
 local function EnsureCurrentAltEntry()
@@ -740,13 +890,19 @@ local function EnsureCurrentAltEntry()
     end
     local realm = ns:GetCurrentRealm()
     local charName = ns:GetCurrentChar()
-    if not IsValidEntityName(realm) or not IsValidEntityName(charName) then
+    if type(realm) ~= "string" or realm == "" then
+        realm = FALLBACK_REALM
+    end
+    if not IsValidEntityName(charName) then
         return nil
     end
 
     if type(ns.db.alts) ~= "table" then
         ns.db.alts = {}
     end
+
+    MigrateFallbackAltEntry(realm, charName)
+
     if type(ns.db.alts[realm]) ~= "table" then
         ns.db.alts[realm] = {}
     end
@@ -756,6 +912,7 @@ local function EnsureCurrentAltEntry()
         entry = {}
         ns.db.alts[realm][charName] = entry
     end
+    ns.playerState.lastSavedRealm = realm
     return entry
 end
 
@@ -796,9 +953,9 @@ function ns:TouchCurrentAltLastSeen()
     if not ns.db or type(ns.db.alts) ~= "table" then
         return
     end
-    local realm = ns.playerState.lastRealm
+    local realm = ns.playerState.lastRealm or ns.playerState.lastSavedRealm
     local charName = ns.playerState.lastChar
-    if not IsValidEntityName(realm) or not IsValidEntityName(charName) then
+    if type(realm) ~= "string" or realm == "" or not IsValidEntityName(charName) then
         return
     end
     local realmTable = ns.db.alts[realm]
@@ -1006,18 +1163,9 @@ driverFrame:SetScript("OnEvent", function(_, event, ...)
         WoWInfoBarDB = DeepMergeDefaults(WoWInfoBarDB, ns.DEFAULTS)
         ns.db = WoWInfoBarDB
         if type(ns.db.alts) == "table" then
-            ns.db.alts[""] = nil
-            ns.db.alts["Unknown"] = nil
             for realm, chars in pairs(ns.db.alts) do
                 if type(chars) == "table" then
                     chars[""] = nil
-                    chars["Unknown"] = nil
-                    if UNKNOWNOBJECT then
-                        chars[UNKNOWNOBJECT] = nil
-                    end
-                    if UNKNOWNBEING then
-                        chars[UNKNOWNBEING] = nil
-                    end
                     if next(chars) == nil then
                         ns.db.alts[realm] = nil
                     end
@@ -1046,6 +1194,18 @@ driverFrame:SetScript("OnEvent", function(_, event, ...)
 
         if ns.Options and ns.Options.Init then
             ns.Options:Init(ns.db)
+        end
+
+        -- Handle dynamic late-loading if the player is already logged in
+        if IsLoggedIn and IsLoggedIn() then
+            ns.playerState.inWorld = true
+            ns.playerState.isLoggingOut = false
+            ns:InitSession()
+            ns:CaptureAltSnapshot("ADDON_LOADED")
+            if ns.Bar and ns.Bar.ApplySettings then
+                ns.Bar:ApplySettings()
+            end
+            ns:RefreshAllModules()
         end
 
         return
