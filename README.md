@@ -2,6 +2,11 @@
 
 A crisp, modular top-of-screen information bar for **WoW Classic Forever**.
 
+
+## Screenshot
+
+![RG Simple Info Bar](assets/info-bar.png)
+
 ## Features
 
 - At-a-glance modules for **Location**, **Bags**, **Durability**, **Gold**, **XP**, **Honor**, **Hearthstone**, **Ammo**, **Alts**, **Performance**, **Volume**, and **Clock**.
