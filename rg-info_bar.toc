@@ -1,7 +1,7 @@
 ## Interface: 120100, 120105, 120107, 16001, 11508, 11509
-## Title: WoW Info Bar
+## Title: RG's Simple Info Bar
 ## Notes: Modular top-of-screen information bar for WoW Classic Forever.
-## Author: GreenBrickSoftware
+## Author: Resting Gryphon
 ## Version: 0.1.0
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## X-License: MIT
