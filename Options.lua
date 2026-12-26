@@ -417,8 +417,11 @@ function Options:Init(db)
 
     -- Register with modern Settings API (Retail & Classic 1.15.x) or legacy InterfaceOptions
     if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then
-        local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
-        Settings.RegisterAddOnCategory(category)
+        local rgParent = GetRGParentCategory()
+        local category = (rgParent and Settings.RegisterCanvasLayoutSubcategory) and Settings.RegisterCanvasLayoutSubcategory(rgParent, panel, "Simple Info Bar") or Settings.RegisterCanvasLayoutCategory(panel, "RG's Simple Info Bar")
+        if not rgParent then
+            Settings.RegisterAddOnCategory(category)
+        end
         Options.category = category
     elseif InterfaceOptions_AddCategory then
         InterfaceOptions_AddCategory(panel)
