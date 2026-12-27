@@ -1060,8 +1060,15 @@ function ns:GetAltSnapshots(realmOnly)
     local currentRealm = ns:GetCurrentRealm()
     local currentChar = ns:GetCurrentChar()
 
+    local function NormRealm(r)
+        if type(r) ~= "string" then return "" end
+        return r:lower():gsub("[%s%-']", "")
+    end
+    local curNorm = NormRealm(currentRealm)
+    local isFallback = (currentRealm == FALLBACK_REALM or curNorm == "")
+
     for realm, chars in pairs(ns.db.alts) do
-        if (not realmOnly) or (realm == currentRealm) then
+        if (not realmOnly) or isFallback or (realm == currentRealm) or (curNorm ~= "" and NormRealm(realm) == curNorm) then
             if type(chars) == "table" then
                 for charName, data in pairs(chars) do
                     if type(data) == "table" then
