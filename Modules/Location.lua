@@ -38,10 +38,7 @@ ns:RegisterModule({
     OnUpdate = function()
         local zone, subzone, pvpType, x, y = GetLocationInfo()
         local hex = PVP_ZONE_COLORS[pvpType] or "E8E8E8"
-        local displayName = zone
-        if subzone ~= "" and subzone ~= zone then
-            displayName = zone .. ": " .. subzone
-        end
+        local displayName = (subzone ~= "" and subzone ~= zone) and subzone or zone
 
         local text = ns.ColorText(displayName, hex)
         if x and y then

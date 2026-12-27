@@ -43,11 +43,11 @@ ns:RegisterModule({
     OnUpdate = function()
         local bindLoc, hasItem, remaining = GetHearthstoneStatus()
         if not hasItem then
-            return "HS: " .. bindLoc .. " " .. ns.ColorText("(Missing)", "FF5555")
+            return "HS: " .. ns.ColorText("Missing", "FF5555")
         elseif remaining > 0 then
-            return "HS: " .. bindLoc .. " " .. ns.ColorText("(" .. ns.FormatDuration(remaining) .. ")", "FFD100")
+            return "HS: " .. ns.ColorText(ns.FormatDuration(remaining), "FFD100")
         else
-            return "HS: " .. bindLoc .. " " .. ns.ColorText("(Ready)", "55DD55")
+            return "HS: " .. ns.ColorText("Ready", "55DD55")
         end
     end,
 
