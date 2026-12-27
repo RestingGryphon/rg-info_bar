@@ -58,13 +58,14 @@ ns:RegisterModule({
 
         local currentRealm = ns:GetCurrentRealm()
         local currentChar = ns:GetCurrentChar()
-        local realmAlts = ns:GetAltSnapshots(true)
+        local realmOnly = (ns.db == nil) or (ns.db.showAltRealmOnly ~= false)
+        local realmAlts = ns:GetAltSnapshots(realmOnly)
         local realmTotal = 0
         local sawCurrentInRealm = false
 
         if #realmAlts > 0 then
             tooltip:AddLine(" ")
-            tooltip:AddLine("Characters on " .. currentRealm, 0.65, 0.82, 1)
+            tooltip:AddLine(realmOnly and ("Characters on " .. currentRealm) or "Characters (All Realms)", 0.65, 0.82, 1)
             for _, alt in ipairs(realmAlts) do
                 local money = alt.isCurrent and current or (alt.data.money or 0)
                 if alt.isCurrent then
@@ -113,8 +114,12 @@ ns:RegisterModule({
         end
 
         tooltip:AddLine(" ")
-        tooltip:AddDoubleLine("Realm Total (" .. currentRealm .. ")", ns.FormatMoney(realmTotal), 1, 0.82, 0, 1, 1, 1)
-        if realmCount > 1 then
+        if realmOnly then
+            tooltip:AddDoubleLine("Realm Total (" .. currentRealm .. ")", ns.FormatMoney(realmTotal), 1, 0.82, 0, 1, 1, 1)
+        else
+            tooltip:AddDoubleLine("Total (All Realms)", ns.FormatMoney(realmTotal), 1, 0.82, 0, 1, 1, 1)
+        end
+        if realmOnly and realmCount > 1 then
             tooltip:AddDoubleLine("Grand Total (All Realms)", ns.FormatMoney(grandTotal), 1, 0.82, 0, 1, 1, 1)
         end
     end,
