@@ -176,7 +176,7 @@ function Bar:ShowContextMenu()
 
         local header = menu:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         header:SetPoint("TOPLEFT", menu, "TOPLEFT", 10, -8)
-        header:SetText("WoW Info Bar")
+        header:SetText("RG's Simple Info Bar")
         menu.header = header
 
         local div = menu:CreateTexture(nil, "ARTWORK")

@@ -452,7 +452,7 @@ end
 
 function ns.Print(msg)
     if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
-        DEFAULT_CHAT_FRAME:AddMessage(ns.ColorText("[WoW Info Bar]", "69CCF0") .. " " .. tostring(msg))
+        DEFAULT_CHAT_FRAME:AddMessage(ns.ColorText("[RG's Simple Info Bar]", "69CCF0") .. " " .. tostring(msg))
     end
 end
 

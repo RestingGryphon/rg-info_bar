@@ -228,7 +228,7 @@ function Options:Init(db)
     end
 
     local panel = CreateFrame("Frame", "WoWInfoBarOptionsPanel", UIParent)
-    panel.name = "WoW Info Bar"
+    panel.name = "RG's Simple Info Bar"
     Options.panel = panel
 
     -- ScrollFrame so content always fits cleanly
@@ -242,7 +242,7 @@ function Options:Init(db)
 
     local title = content:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", content, "TOPLEFT", 4, -4)
-    title:SetText("WoW Info Bar  v" .. ns.VERSION)
+    title:SetText("RG's Simple Info Bar  v" .. ns.VERSION)
 
     local subtitle = content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
