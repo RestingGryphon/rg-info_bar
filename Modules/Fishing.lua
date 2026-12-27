@@ -51,7 +51,7 @@ ns:RegisterModule({
 
     OnClick = function(self, button)
         local fn = _G.SlashCmdList and _G.SlashCmdList["RGFISHING"]
-        if type(fn) ~= "function" then return end
+        if type(fn) ~= "function" then return false end
         if button == "RightButton" then
             fn("stats")
         else
@@ -60,6 +60,7 @@ ns:RegisterModule({
                 self:Refresh()
             end
         end
+        return true
     end,
 
     OnTooltip = function(_, tooltip)

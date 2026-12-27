@@ -63,6 +63,7 @@ ns:RegisterModule({
                 pcall(api.ClearWaypoint)
             end
         end
+        return true
     end,
 
     OnTooltip = function(_, tooltip)

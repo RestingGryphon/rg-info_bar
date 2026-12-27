@@ -65,12 +65,13 @@ ns:RegisterModule({
 
     OnClick = function(_, button)
         local fn = _G.SlashCmdList and _G.SlashCmdList["WOWTRAINERLIST"]
-        if type(fn) ~= "function" then return end
+        if type(fn) ~= "function" then return false end
         if button == "RightButton" then
             fn("profs")
         else
             fn("")
         end
+        return true
     end,
 
     OnTooltip = function(_, tooltip)
