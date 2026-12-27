@@ -1,24 +1,28 @@
 local _, ns = ...
 
-local function GetTrainerAvailableCount()
-    local db = _G.WoWTrainerListDB
-    if type(db) ~= "table" then
-        return nil, nil
+local function FormatCostCompact(copper)
+    copper = math.floor((copper or 0) + 0.5)
+    if copper <= 0 then return nil end
+    local g = math.floor(copper / 10000)
+    local s = math.floor((copper % 10000) / 100)
+    local c = copper % 100
+    if g > 0 then
+        return string.format("%dg %ds", g, s)
+    elseif s > 0 then
+        return string.format("%ds %dc", s, c)
     end
-    local _, classFile = UnitClass("player")
-    local lvl = (UnitLevel and UnitLevel("player")) or 1
-    local list = db.trainedClassSpells and classFile and db.trainedClassSpells[classFile]
-    if type(list) ~= "table" then
-        return nil, "Visit trainer or open /wt"
-    end
-    local count = 0
-    for i = 1, #list do
-        local e = list[i]
-        if type(e) == "table" and (e.level or 999) <= lvl and e.status == "available" then
-            count = count + 1
+    return string.format("%dc", c)
+end
+
+local function GetTrainerSummary()
+    local api = _G.RGTrainerListAPI
+    if type(api) == "table" and type(api.GetAvailableSummary) == "function" then
+        local ok, count, copper, isEst, fromLive = pcall(api.GetAvailableSummary)
+        if ok then
+            return count or 0, copper or 0, isEst and true or false, fromLive and true or false
         end
     end
-    return count, nil
+    return nil, 0, false, false
 end
 
 ns:RegisterModule({
@@ -27,6 +31,7 @@ ns:RegisterModule({
     defaultSide = "CENTER",
     defaultOrder = 20,
     defaultEnabled = true,
+    updateInterval = 2.0,
     events = {
         "PLAYER_ENTERING_WORLD",
         "PLAYER_LEVEL_UP",
@@ -43,13 +48,19 @@ ns:RegisterModule({
         if not (_G.SlashCmdList and _G.SlashCmdList["WOWTRAINERLIST"]) then
             return ns.ColorText("Train: --", "888888")
         end
-        local count = GetTrainerAvailableCount()
-        if count and count > 0 then
-            return "Train: " .. ns.ColorText(tostring(count), "55EE77")
-        elseif count == 0 then
+        local count, copper, isEst = GetTrainerSummary()
+        if count == nil then
+            return "Train: " .. ns.ColorText("...", "99AABB")
+        end
+        if count == 0 then
             return "Train: " .. ns.ColorText("OK", "99AABB")
         end
-        return "Train: " .. ns.ColorText("/wt", "69CCF0")
+        local costStr = FormatCostCompact(copper)
+        if costStr then
+            local prefix = isEst and "~" or ""
+            return "Train: " .. ns.ColorText(tostring(count), "55EE77") .. " (" .. ns.ColorText(prefix .. costStr, "FFD700") .. ")"
+        end
+        return "Train: " .. ns.ColorText(tostring(count), "55EE77")
     end,
 
     OnClick = function(_, button)
@@ -68,11 +79,15 @@ ns:RegisterModule({
             tooltip:AddLine("Addon not loaded.", 0.7, 0.7, 0.7)
             return
         end
-        local count, note = GetTrainerAvailableCount()
+        local count, copper, isEst, fromLive = GetTrainerSummary()
         if count ~= nil then
-            tooltip:AddDoubleLine("Cached available spells", tostring(count), 0.8, 0.8, 0.8, count > 0 and 0.35 or 0.9, count > 0 and 0.95 or 0.9, count > 0 and 0.45 or 0.9)
-        elseif note then
-            tooltip:AddLine(note, 0.75, 0.75, 0.75)
+            tooltip:AddDoubleLine("Available spells", tostring(count), 0.8, 0.8, 0.8, count > 0 and 0.35 or 0.9, count > 0 and 0.95 or 0.9, count > 0 and 0.45 or 0.9)
+            local costStr = FormatCostCompact(copper)
+            if count > 0 and costStr then
+                local label = isEst and "Est. total cost" or "Total cost"
+                tooltip:AddDoubleLine(label, (isEst and "~" or "") .. costStr, 0.8, 0.8, 0.8, 1, 0.85, 0.2)
+            end
+            tooltip:AddDoubleLine("Data source", fromLive and "Live trainer" or "Built-in catalog", 0.7, 0.7, 0.7, 0.8, 0.85, 0.9)
         end
         tooltip:AddLine(" ")
         tooltip:AddLine("Left-click: Toggle Class Spells", 0.7, 0.7, 0.7)

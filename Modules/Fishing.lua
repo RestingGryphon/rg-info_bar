@@ -22,6 +22,7 @@ ns:RegisterModule({
     defaultSide = "CENTER",
     defaultOrder = 30,
     defaultEnabled = true,
+    updateInterval = 0.75,
     events = {
         "PLAYER_ENTERING_WORLD",
         "LOOT_READY",
@@ -48,13 +49,16 @@ ns:RegisterModule({
         return "Fish: " .. ns.ColorText("OFF", "888888")
     end,
 
-    OnClick = function(_, button)
+    OnClick = function(self, button)
         local fn = _G.SlashCmdList and _G.SlashCmdList["RGFISHING"]
         if type(fn) ~= "function" then return end
         if button == "RightButton" then
             fn("stats")
         else
             fn("toggle")
+            if self and self.Refresh then
+                self:Refresh()
+            end
         end
     end,
 
