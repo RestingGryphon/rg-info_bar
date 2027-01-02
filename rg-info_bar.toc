@@ -2,7 +2,7 @@
 ## Title: RG's Simple Info Bar
 ## Notes: Modular top-of-screen information bar for WoW Classic Forever.
 ## Author: Resting Gryphon
-## Version: 0.2.11
+## Version: 0.2.12
 ## IconTexture: Interface\Icons\INV_Misc_Gear_01
 ## X-License: MIT
 ## SavedVariables: WoWInfoBarDB

@@ -389,6 +389,25 @@ function Bar:Init(db)
     f:SetFrameLevel(10)
     f:EnableMouse(true)
 
+    -- Auto-hide while WorldMapFrame is maximized so its Minimize/Close buttons stay clickable.
+    local function SyncWithWorldMap()
+        if not Bar.frame then return end
+        local wm = _G.WorldMapFrame
+        if wm and wm:IsShown() and wm.IsMaximized and wm:IsMaximized() then
+            Bar.frame:Hide()
+        elseif not (ns.db and ns.db.hidden) then
+            Bar.frame:Show()
+        end
+    end
+    local wm = _G.WorldMapFrame
+    if wm and wm.HookScript then
+        wm:HookScript("OnShow", SyncWithWorldMap)
+        wm:HookScript("OnHide", SyncWithWorldMap)
+        if wm.Maximize then hooksecurefunc(wm, "Maximize", SyncWithWorldMap) end
+        if wm.Minimize then hooksecurefunc(wm, "Minimize", SyncWithWorldMap) end
+        if wm.SynchronizeDisplayState then hooksecurefunc(wm, "SynchronizeDisplayState", SyncWithWorldMap) end
+    end
+
     local bg = f:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(0.05, 0.06, 0.08, db.alpha or 0.78)
