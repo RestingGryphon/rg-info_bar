@@ -56,7 +56,7 @@ local function AddAltEntryToTooltip(tooltip, alt, maxLevel)
 
     local profStr = FormatProfessions(d.professions)
     if profStr then
-        tooltip:AddLine("  " .. profStr, 0.78, 0.82, 0.86, true)
+        tooltip:AddLine("  " .. profStr, 0.78, 0.82, 0.86, false)
     end
 end
 
