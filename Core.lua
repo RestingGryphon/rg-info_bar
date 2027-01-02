@@ -759,7 +759,27 @@ local function ResolveRealRealm()
         end
     end
 
-    -- 3. UnitFullName("player") second return value
+    -- 2b. WoW Classic Forever: GetRealmName()/GetNormalizedRealmName() are intentionally
+    -- blanked ("" to hide shard names), and UnitFullName() returns the character's surname!
+    -- Detect the Forever ruleset via C_GameRules.IsGameRuleActive instead.
+    local rule = Enum and Enum.GameRule
+    local isActive = C_GameRules and C_GameRules.IsGameRuleActive
+    if rule and type(isActive) == "function" then
+        local function CheckRule(r)
+            if not r then return false end
+            local ok, active = pcall(isActive, r)
+            return ok and active == true
+        end
+        if CheckRule(rule.HardcoreRuleset) then return "Hardcore" end
+        local isRP = CheckRule(rule.RPRuleset)
+        local isPvP = CheckRule(rule.PvPRuleset)
+        if isRP and isPvP then return "RP-PvP" end
+        if isRP then return "RP" end
+        if isPvP then return "PvP" end
+        return "Normal"
+    end
+
+    -- 3. UnitFullName("player") second return value (non-Forever realms only)
     if UnitFullName then
         local ok, _, fullRealm = pcall(UnitFullName, "player")
         if ok then
