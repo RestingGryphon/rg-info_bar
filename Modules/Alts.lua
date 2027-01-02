@@ -34,37 +34,30 @@ local function AddAltEntryToTooltip(tooltip, alt, maxLevel)
         nameStr = nameStr .. ns.ColorText(" (current)", "FFD700")
     end
 
+    local restedStr = ""
+    local lvl = d.level or 0
+    if lvl < maxLevel and d.xpMax and d.xpMax > 0 then
+        local restedPct = math.floor(((d.restedXP or 0) / d.xpMax) * 100 + 0.5)
+        if restedPct > 0 then
+            restedStr = "  " .. ns.ColorText(string.format("Rested: %d%%", restedPct), "69CCF0")
+        end
+    end
+
     local zoneText = (d.zone and d.zone ~= "") and d.zone or "Unknown"
-    local leftHeader = string.format("%s  %s  %s",
+    local leftHeader = string.format("%s%s  %s  %s",
         nameStr,
+        restedStr,
         ns.ColorText("Lv " .. tostring(d.level or 0), "E0E0E0"),
         ns.ColorText(zoneText, "A8B8C8"))
     local rightHeader = ns.FormatMoney(GetAltMoney(alt))
     tooltip:AddDoubleLine(leftHeader, rightHeader, 1, 1, 1, 1, 1, 1)
 
-    local detailParts = {}
-    if d.bagTotal and d.bagTotal > 0 then
-        detailParts[#detailParts + 1] = string.format("Bags: %d/%d free", d.bagFree or 0, d.bagTotal)
-    end
-
-    local lvl = d.level or 0
-    if lvl < maxLevel and d.xpMax and d.xpMax > 0 then
-        local restedPct = math.floor(((d.restedXP or 0) / d.xpMax) * 100 + 0.5)
-        if restedPct > 0 then
-            detailParts[#detailParts + 1] = ns.ColorText(string.format("Rested: %d%%", restedPct), "69CCF0")
-        end
-    end
-
-    if d.hearthstone and d.hearthstone ~= "" then
-        detailParts[#detailParts + 1] = "HS: " .. d.hearthstone
-    end
-
     local seenStr = alt.isCurrent and ns.ColorText("Online", "55DD55") or ns.FormatRelativeTime(d.lastSeen)
-    tooltip:AddDoubleLine("  " .. table.concat(detailParts, "  |  "), seenStr, 0.72, 0.72, 0.72, 0.72, 0.72, 0.72)
-
     local profStr = FormatProfessions(d.professions)
     if profStr then
-        tooltip:AddLine("  " .. ns.ColorText("Professions: ", "90B4D8") .. profStr, 0.82, 0.82, 0.82, true)
+        tooltip:AddDoubleLine("  " .. ns.ColorText("Professions: ", "90B4D8") .. profStr, seenStr, 0.82, 0.82, 0.82, 0.72, 0.72, 0.72)
+    else
+        tooltip:AddDoubleLine(" ", seenStr, 0.72, 0.72, 0.72, 0.72, 0.72, 0.72)
     end
 end
 
@@ -127,8 +120,6 @@ ns:RegisterModule({
                 tooltip:AddLine(" ")
                 tooltip:AddLine(alt.realm, 0.65, 0.85, 1)
                 lastRealm = alt.realm
-            else
-                tooltip:AddLine(" ")
             end
 
             totalGold = totalGold + GetAltMoney(alt)
