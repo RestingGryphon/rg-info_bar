@@ -43,21 +43,20 @@ local function AddAltEntryToTooltip(tooltip, alt, maxLevel)
         end
     end
 
+    local seenStr = alt.isCurrent and ns.ColorText("Online", "55DD55") or ns.ColorText(ns.FormatRelativeTime(d.lastSeen), "99AABB")
     local zoneText = (d.zone and d.zone ~= "") and d.zone or "Unknown"
-    local leftHeader = string.format("%s%s  %s  %s",
+    local leftHeader = string.format("%s%s  %s  %s  %s",
         nameStr,
         restedStr,
+        seenStr,
         ns.ColorText("Lv " .. tostring(d.level or 0), "E0E0E0"),
         ns.ColorText(zoneText, "A8B8C8"))
     local rightHeader = ns.FormatMoney(GetAltMoney(alt))
     tooltip:AddDoubleLine(leftHeader, rightHeader, 1, 1, 1, 1, 1, 1)
 
-    local seenStr = alt.isCurrent and ns.ColorText("Online", "55DD55") or ns.FormatRelativeTime(d.lastSeen)
     local profStr = FormatProfessions(d.professions)
     if profStr then
-        tooltip:AddDoubleLine("  " .. ns.ColorText("Professions: ", "90B4D8") .. profStr, seenStr, 0.82, 0.82, 0.82, 0.72, 0.72, 0.72)
-    else
-        tooltip:AddDoubleLine(" ", seenStr, 0.72, 0.72, 0.72, 0.72, 0.72, 0.72)
+        tooltip:AddLine("  " .. profStr, 0.78, 0.82, 0.86, true)
     end
 end
 
