@@ -1086,30 +1086,72 @@ function ns:GetAltSnapshots(realmOnly)
     end
     local curNorm = NormRealm(currentRealm)
     local isFallback = (currentRealm == FALLBACK_REALM or curNorm == "")
+    local RULESET_NAMES = { RP = true, PvP = true, ["RP-PvP"] = true, Hardcore = true, Normal = true }
 
+    -- Deduplicate by character name so migrated WoW Forever surname buckets (e.g. Gryphon/Shot)
+    -- never double-count gold once the character has been saved under a ruleset (e.g. RP).
+    local bestByName = {}
+    local staleKeys = {}
     for realm, chars in pairs(ns.db.alts) do
         if (not realmOnly) or isFallback or (realm == currentRealm) or (curNorm ~= "" and NormRealm(realm) == curNorm) then
             if type(chars) == "table" then
                 for charName, data in pairs(chars) do
                     if type(data) == "table" then
-                        results[#results + 1] = {
+                        local cand = {
                             realm = realm,
                             name = charName,
                             isCurrent = (realm == currentRealm and charName == currentChar),
                             data = data,
                         }
+                        local prev = bestByName[charName]
+                        if not prev then
+                            bestByName[charName] = cand
+                        else
+                            local candIsRule = RULESET_NAMES[cand.realm] == true
+                            local prevIsRule = RULESET_NAMES[prev.realm] == true
+                            local takeCand = false
+                            if cand.isCurrent ~= prev.isCurrent then
+                                takeCand = cand.isCurrent
+                            elseif candIsRule ~= prevIsRule then
+                                takeCand = candIsRule
+                            else
+                                takeCand = (cand.data.lastSeen or 0) > (prev.data.lastSeen or 0)
+                            end
+                            if takeCand then
+                                if prevIsRule ~= candIsRule then staleKeys[#staleKeys + 1] = { r = prev.realm, n = prev.name } end
+                                bestByName[charName] = cand
+                            else
+                                if prevIsRule ~= candIsRule then staleKeys[#staleKeys + 1] = { r = cand.realm, n = cand.name } end
+                            end
+                        end
                     end
                 end
             end
         end
     end
 
+    -- Clean out superseded surname entries from SavedVariables automatically.
+    for i = 1, #staleKeys do
+        local sk = staleKeys[i]
+        if type(ns.db.alts[sk.r]) == "table" then
+            ns.db.alts[sk.r][sk.n] = nil
+            if next(ns.db.alts[sk.r]) == nil then ns.db.alts[sk.r] = nil end
+        end
+    end
+
+    for _, entry in pairs(bestByName) do
+        results[#results + 1] = entry
+    end
+
+    -- Group cleanly by realm first (current realm on top), then current char, level, name.
     table.sort(results, function(a, b)
+        if a.realm ~= b.realm then
+            if a.realm == currentRealm then return true end
+            if b.realm == currentRealm then return false end
+            return a.realm < b.realm
+        end
         if a.isCurrent ~= b.isCurrent then
             return a.isCurrent
-        end
-        if a.realm ~= b.realm then
-            return a.realm < b.realm
         end
         local lvlA = a.data.level or 0
         local lvlB = b.data.level or 0
