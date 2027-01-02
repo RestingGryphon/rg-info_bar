@@ -88,12 +88,25 @@ ns:RegisterModule({
 
         tooltip:AddLine(" ")
         tooltip:AddLine("Left-click: Toggle all bags", 0.6, 0.8, 1)
+        if _G.RGBagsAPI and type(_G.RGBagsAPI.ToggleSearch) == "function" then
+            tooltip:AddLine("Right-click: Search alts' bags & bank", 0.35, 0.95, 0.55)
+        end
     end,
 
     OnClick = function(_, button)
-        if button == "LeftButton" and ToggleAllBags then
-            ToggleAllBags()
+        local api = _G.RGBagsAPI
+        if button == "RightButton" and api and type(api.ToggleSearch) == "function" then
+            api.ToggleSearch()
             return true
+        end
+        if button == "LeftButton" then
+            if api and type(api.ToggleBags) == "function" then
+                api.ToggleBags()
+                return true
+            elseif ToggleAllBags then
+                ToggleAllBags()
+                return true
+            end
         end
         return false
     end,
